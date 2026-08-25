@@ -1,0 +1,50 @@
+appId: "com.zhrccp.opcstudio"
+productName: "OPC Studio"
+directories:
+  output: "../dist"
+files:
+  - "main.js"
+  - "preload.js"
+  - "index.html"
+  - "css/**/*"
+  - "js/**/*"
+  - "assets/**/*"
+  - "models.json"
+  - "package.json"
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  icon: "assets/icon.icns"
+  category: "public.app-category.graphics-design"
+  artifactName: "${productName}-${version}-mac-${arch}.${ext}"
+  hardenedRuntime: true
+  gatekeeperAssess: false
+dmg:
+  title: "OPC Studio ${version}"
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: "link"
+      path: "/Applications"
+  artifactName: "${productName}-${version}-mac.${ext}"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: "assets/icon.ico"
+  artifactName: "${productName}-${version}-win-x64.${ext}"
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: "OPC Studio"
+  installerIcon: "assets/icon.ico"
+  uninstallerIcon: "assets/icon.ico"
+  installerHeaderIcon: "assets/icon.ico"

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OPC Studio - AI创作工坊</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <!-- 顶部导航 -->
+    <header class="top-bar">
+        <div class="logo">
+            <span class="logo-icon">🎬</span>
+            <span class="logo-text">OPC Studio</span>
+            <span class="logo-sub">湖北生而为一科技有限公司</span>
+        </div>
+        <div class="top-right">
+            <span id="keyStatus" class="key-status unset">未设置API Key</span>
+            <button id="settingsBtn" class="btn-icon" title="设置" onclick="document.getElementById('settingsModal').classList.remove('hidden')">⚙️</button>
+        </div>
+    </header>
+
+    <!-- 设置弹窗 -->
+    <div id="settingsModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>⚙️ 设置</h2>
+                <button class="modal-close" onclick="document.getElementById('settingsModal').classList.add('hidden')">×</button>
+            </div>
+            <div class="modal-body">
+                <!-- 平台选择 -->
+                <div class="form-group">
+                    <label>API 平台</label>
+                    <select id="platformSelect" onchange="App.onPlatformChange()">
+                        <option value="opc">OPC Cloud</option>
+                        <option value="neutoken">牛头词元</option>
+                        <option value="custom">自定义平台</option>
+                    </select>
+                    <p class="form-hint" id="platformHint">选择平台后，API 地址自动配置，只需填入对应平台的 API Key。</p>
+                </div>
+
+                <!-- API Key -->
+                <div class="form-group">
+                    <label>API Key</label>
+                    <input type="password" id="apiKeyInput" placeholder="请输入当前平台的 API Key" autocomplete="off">
+                    <p class="form-hint">每个平台的 Key 独立保存，切换平台时无需重复输入。</p>
+                </div>
+
+                <!-- API 地址：预设平台只读，自定义平台可编辑 -->
+                <div class="form-group" id="baseUrlGroup">
+                    <label id="baseUrlLabel">API 地址（自动）</label>
+                    <input type="text" id="apiBaseUrlDisplay" placeholder="选择平台后自动填写">
+                    <p class="form-hint" id="baseUrlHint"></p>
+                </div>
+
+                <!-- 上传限制 -->
+                <div class="form-group">
+                    <label>上传单图大小限制 (MB)</label>
+                    <input type="number" id="uploadSizeInput" min="5" max="500" placeholder="50">
+                    <p class="form-hint">建议5~500MB。当前限制：<span id="uploadSizeDisplay">50</span>MB</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn-danger" id="clearApiKeyBtn">🗑 清除当前平台 Key</button>
+                    <button class="btn-danger" id="resetDefaultsBtn">⚙ 恢复默认设置</button>
+                </div>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn-secondary" onclick="document.getElementById('settingsModal').classList.add('hidden')">取消</button>
+                    <button class="btn-primary" id="saveSettingsBtn">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 首次引导 -->
+    <div id="onboardingModal" class="modal hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>👋 欢迎使用 OPC Studio</h2>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>选择 API 平台</label>
+                    <select id="onboardingPlatformSelect">
+                        <option value="opc">OPC Cloud</option>
+                        <option value="neutoken">牛头词元</option>
+                        <option value="custom">自定义平台</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>API Key</label>
+                    <input type="password" id="onboardingKeyInput" placeholder="请输入所选平台的 API Key" autocomplete="off">
+                    <p class="form-hint" id="onboardingHint">OPC Cloud 平台，填入 API Key 即可开始使用。</p>
+                </div>
+                <div class="form-group" id="onboardingCustomUrlGroup" style="display:none;">
+                    <label>API 地址</label>
+                    <input type="text" id="onboardingCustomUrl" placeholder="例如 https://your-api.com/v1">
+                    <p class="form-hint">选“自定义平台”时填写，认证方式为 Authorization: Bearer {Key}</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-primary" id="onboardingSaveBtn">开始创作</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图片/视频预览灯箱 -->
+    <div id="previewOverlay" class="preview-overlay hidden" onclick="UI.closePreview()">
+        <div class="preview-content" onclick="event.stopPropagation()">
+            <button class="preview-close" onclick="UI.closePreview()">×</button>
+            <img id="previewImage" class="preview-media hidden" alt="">
+            <video id="previewVideo" class="preview-media hidden" controls></video>
+            <div id="previewInfo" class="preview-info"></div>
+            <div id="previewDotMenu" class="preview-dot-menu hidden" onclick="UI.downloadPreview()" title="下载">
+                <span>⋮</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+        <!-- Tab 切换 -->
+        <nav class="tab-bar">
+            <button class="tab-btn active" data-tab="t2i">🖼️ 文生图</button>
+            <button class="tab-btn" data-tab="i2i">🖌️ 图生图</button>
+            <button class="tab-btn" data-tab="t2v">🎬 文生视频</button>
+            <button class="tab-btn" data-tab="i2v">🎞️ 图生视频</button>
+        </nav>
+
+        <!-- ===== 文生图面板 ===== -->
+        <section id="tab-t2i" class="tab-panel active">
+            <div class="create-layout">
+                <div class="create-left">
+                    <div class="form-group">
+                        <label>描述你想要的画面</label>
+                        <textarea id="t2iPrompt" class="prompt-input" rows="5" placeholder="例如：一只在夕阳下奔跑的金毛犬，电影质感，暖色调..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label>模型</label>
+                            <select id="t2iModel" class="select-input"><option value="">加载中...</option></select>
+                        </div>
+                        <div class="form-group">
+                            <label>生成数量</label>
+                            <select id="t2iCount" class="select-input">
+                                <option value="1" selected>1张</option>
+                                <option value="2">2张</option>
+                                <option value="4">4张</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>画面比例</label>
+                        <div class="ratio-buttons" id="t2iRatio">
+                            <button class="ratio-btn active" data-ratio="1:1">📐 1:1</button>
+                            <button class="ratio-btn" data-ratio="9:16">📱 9:16</button>
+                            <button class="ratio-btn" data-ratio="16:9">🖥️ 16:9</button>
+                            <button class="ratio-btn" data-ratio="21:9">🎬 21:9</button>
+                            <button class="ratio-btn" data-ratio="3:4">📷 3:4</button>
+                            <button class="ratio-btn" data-ratio="4:3">🖼️ 4:3</button>
+                            <button class="ratio-btn" data-ratio="2:3">📑 2:3</button>
+                        </div>
+                        <div class="form-group" style="margin-top:6px;">
+                            <label>画质</label>
+                            <div class="quality-buttons" id="t2iQualitySelector">
+                                <button class="quality-btn active" data-quality="1080">1080</button>
+                                <button class="quality-btn" data-quality="2K">2K</button>
+                                <button class="quality-btn" data-quality="4K">4K</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>高级设置</label>
+                        <details class="advanced-settings">
+                            <summary>展开/收起</summary>
+                            <div class="form-row" style="margin-top:8px;">
+                                <div class="form-group flex-1">
+                                    <label>质量</label>
+                                    <select id="t2iQuality" class="select-input">
+                                        <option value="standard">标准</option>
+                                        <option value="hd">高清</option>
+                                    </select>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label>风格</label>
+                                    <select id="t2iStyle" class="select-input">
+                                        <option value="">默认</option>
+                                        <option value="vivid">鲜明</option>
+                                        <option value="natural">自然</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                    <button class="btn-generate" id="t2iGenerateBtn">✨ 生成图片</button>
+                </div>
+                <div class="create-right">
+                    <div class="result-area" id="t2iResult">
+                        <div class="result-placeholder">生成的图片将显示在这里</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== 图生图面板 ===== -->
+        <section id="tab-i2i" class="tab-panel">
+            <div class="create-layout">
+                <div class="create-left">
+                    <div class="form-group">
+                        <label>上传参考图片（最多9张）</label>
+                        <div class="upload-grid" id="i2iUploadGrid"></div>
+                        <input type="file" id="i2iFileInput" accept="image/*" hidden multiple>
+                        <p class="upload-hint" style="margin-top:6px;color:#777;font-size:12px;">点击空位上传，悬停可删除 · 支持 JPG/PNG/WebP，自动命名图片1、图片2…</p>
+                    </div>
+                    <div class="form-group">
+                        <label>描述修改内容</label>
+                        <textarea id="i2iPrompt" class="prompt-input" rows="4" placeholder="描述你希望如何修改图片，例如：将背景替换为海滩日落，人物穿红色连衣裙..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label>模型</label>
+                            <select id="i2iModel" class="select-input"><option value="">加载中...</option></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>画面比例</label>
+                        <div class="ratio-buttons" id="i2iRatio">
+                            <button class="ratio-btn active" data-ratio="1:1">📐 1:1</button>
+                            <button class="ratio-btn" data-ratio="9:16">📱 9:16</button>
+                            <button class="ratio-btn" data-ratio="16:9">🖥️ 16:9</button>
+                            <button class="ratio-btn" data-ratio="21:9">🎬 21:9</button>
+                            <button class="ratio-btn" data-ratio="3:4">📷 3:4</button>
+                            <button class="ratio-btn" data-ratio="4:3">🖼️ 4:3</button>
+                            <button class="ratio-btn" data-ratio="2:3">📑 2:3</button>
+                        </div>
+                        <div class="form-group" style="margin-top:6px;">
+                            <label>画质</label>
+                            <div class="quality-buttons" id="i2iQualitySelector">
+                                <button class="quality-btn active" data-quality="1080">1080</button>
+                                <button class="quality-btn" data-quality="2K">2K</button>
+                                <button class="quality-btn" data-quality="4K">4K</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button class="btn-generate" id="i2iGenerateBtn">🖌️ 图生图</button>
+                </div>
+                <div class="create-right">
+                    <div class="result-area" id="i2iResult">
+                        <div class="result-placeholder">图生图的结果将显示在这里</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== 文生视频面板 ===== -->
+        <section id="tab-t2v" class="tab-panel">
+            <div class="create-layout">
+                <div class="create-left">
+                    <div class="form-group">
+                        <label>描述你想要的视频</label>
+                        <textarea id="t2vPrompt" class="prompt-input" rows="5" placeholder="例如：城市夜景延时摄影，车流如织，霓虹灯闪烁..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label>模型</label>
+                            <select id="t2vModel" class="select-input"><option value="">加载中...</option></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>画面比例</label>
+                        <div class="ratio-buttons" id="t2vRatio">
+                            <button class="ratio-btn active" data-w="1280" data-h="720" data-ratio="16:9">🖥️ 16:9</button>
+                            <button class="ratio-btn" data-w="720" data-h="1280" data-ratio="9:16">📱 9:16</button>
+                            <button class="ratio-btn" data-w="1024" data-h="1024" data-ratio="1:1">📐 1:1</button>
+                            <button class="ratio-btn" data-w="1680" data-h="720" data-ratio="21:9">🎬 21:9</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>视频时长（秒）</label>
+                        <div class="ratio-buttons" id="t2vDuration">
+                            <button class="ratio-btn active" data-duration="4">4秒</button>
+                            <button class="ratio-btn" data-duration="7">7秒</button>
+                            <button class="ratio-btn" data-duration="10">10秒</button>
+                            <button class="ratio-btn" data-duration="12">12秒</button>
+                            <button class="ratio-btn" data-duration="15">15秒</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>高级设置</label>
+                        <details class="advanced-settings">
+                            <summary>展开/收起</summary>
+                            <div class="form-row" style="margin-top:8px;">
+                                <div class="form-group flex-1">
+                                    <label>帧率 (FPS)</label>
+                                    <select id="t2vFps" class="select-input">
+                                        <option value="24">24</option>
+                                        <option value="30" selected>30</option>
+                                        <option value="60">60</option>
+                                    </select>
+                                </div>
+                                <div class="form-group flex-1">
+                                    <label>随机种子</label>
+                                    <input type="number" id="t2vSeed" class="select-input" placeholder="留空则随机">
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                    <button class="btn-generate" id="t2vGenerateBtn">🎬 生成视频</button>
+                </div>
+                <div class="create-right">
+                    <div class="result-area" id="t2vResult">
+                        <div class="result-placeholder">生成的视频将显示在这里</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+            <!-- ===== 图生视频面板 ===== -->
+        <section id="tab-i2v" class="tab-panel">
+            <div class="create-layout">
+                <div class="create-left">
+                    <div class="form-group">
+                        <label>上传图片（最多9张）</label>
+                        <div class="upload-grid" id="i2vUploadGrid"></div>
+                        <input type="file" id="i2vFileInput" accept="image/*" hidden multiple>
+                        <p class="upload-hint" style="margin-top:6px;color:#777;font-size:12px;">点击空位上传，悬停可删除 · 支持 JPG/PNG/WebP</p>
+                    </div>
+                    <div class="form-group">
+                        <label>描述视频内容（可选）</label>
+                        <textarea id="i2vPrompt" class="prompt-input" rows="3" placeholder="描述你希望图片如何动起来..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label>模型</label>
+                            <select id="i2vModel" class="select-input"><option value="">加载中...</option></select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>画面比例</label>
+                        <div class="ratio-buttons" id="i2vRatio">
+                            <button class="ratio-btn active" data-w="1280" data-h="720" data-ratio="16:9">🖥️ 16:9</button>
+                            <button class="ratio-btn" data-w="720" data-h="1280" data-ratio="9:16">📱 9:16</button>
+                            <button class="ratio-btn" data-w="1680" data-h="720" data-ratio="21:9">🎬 21:9</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>视频时长（秒）</label>
+                        <div class="ratio-buttons" id="i2vDuration">
+                            <button class="ratio-btn active" data-duration="4">4秒</button>
+                            <button class="ratio-btn" data-duration="7">7秒</button>
+                            <button class="ratio-btn" data-duration="10">10秒</button>
+                            <button class="ratio-btn" data-duration="12">12秒</button>
+                            <button class="ratio-btn" data-duration="15">15秒</button>
+                        </div>
+                    </div>
+                    <button class="btn-generate" id="i2vGenerateBtn">🎞️ 生成视频</button>
+                </div>
+                <div class="create-right">
+                    <div class="result-area" id="i2vResult">
+                        <div class="result-placeholder">生成的视频将显示在这里</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 历史记录 -->
+    <section class="history-section">
+        <div class="history-header">
+            <h3>📜 历史记录</h3>
+            <button class="btn-text" id="clearHistoryBtn">清空</button>
+        </div>
+        <div class="history-grid" id="historyGrid">
+            <div class="history-empty">暂无记录</div>
+        </div>
+    </section>
+
+    <!-- Toast 提示 -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- 加载遮罩（含取消按钮） -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <p id="loadingText">正在生成中...</p>
+            <button id="cancelBtn" class="btn-cancel hidden">✕ 取消</button>
+        </div>
+    </div>
+
+    <!-- 版本号 -->
+    <div id="appVersion" class="app-version">OPC Studio V1.0.5</div>
+
+    <!-- 运行日志面板 -->
+    <div id="logPanel" class="log-panel">
+        <div class="log-header">
+            <span class="log-title">📋 运行日志</span>
+            <div class="log-header-actions">
+                <button id="logClearBtn" class="log-btn" title="清空">🗑️</button>
+                <button id="logToggleBtn" class="log-btn" title="最小化">➖</button>
+            </div>
+        </div>
+        <div id="logBody" class="log-body">
+            <div class="log-empty">暂无日志，开始操作后将自动记录</div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/image.js"></script>
+    <script src="js/uploader.js"></script>
+    <script src="js/video.js"></script>
+    <script src="js/history.js"></script>
+    <script src="js/redraw.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
